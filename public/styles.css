@@ -867,3 +867,22 @@ td.price { white-space: nowrap; text-align: right; color: var(--muted); }
   .packs-table .pr { display: inline; margin-left: 3px; font-size: 11px; }
   .packs-table td small { display: inline; }
 }
+
+/* ------- McDonald's 30.º aniversario */
+.mcd-badge {
+  display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 5px; margin-right: 6px; vertical-align: -3px;
+  background: #da291c; color: #ffc72c; font-weight: 900; font-size: 13px; line-height: 1; font-family: "Arial Black", "Outfit", sans-serif;
+}
+.chip.mcd { border-color: #da291c; background: linear-gradient(120deg, rgba(218, 41, 28, .18), rgba(255, 199, 44, .08)); }
+.chip.mcd.on { background: linear-gradient(120deg, #da291c, #b81f14); border-color: #ffc72c; color: #fff; }
+.chip.mcd.on b { color: #ffc72c; }
+.chip.promo-gap + .chip.mcd { margin-left: 0; }
+.mcd-tag {
+  position: absolute; top: 34px; left: 8px; z-index: 2; display: inline-flex; align-items: center; gap: 2px;
+  padding: 2px 7px 2px 3px; border-radius: 6px; font-size: 11px; font-weight: 800; color: #ffc72c;
+  background: rgba(218, 41, 28, .92); box-shadow: 0 2px 6px rgba(0, 0, 0, .35);
+}
+.mcd-tag .mcd-badge { width: 15px; height: 15px; font-size: 11px; margin-right: 2px; background: #ffc72c; color: #da291c; }
+.mcd-summary .group-stat { background: linear-gradient(140deg, #4a0f0a, #1b1a2f 65%); border-color: #da291c; }
+.mcd-summary .group-stat .label { color: #ffc72c; }
+.mcd-summary .group-stat .bar i { background: linear-gradient(90deg, #da291c, #ffc72c); }

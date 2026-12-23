@@ -519,6 +519,9 @@ function renderMe() {
 const isPromoSet = (setId) => setById(setId)?.kind === "promo";
 // Grupos aparte («Otros · para gradear»): no cuentan en la colección base ni tienen ranking
 const isOtherSet = (setId) => setById(setId)?.kind === "other";
+// Colección de McDonald's (Happy Meal 30.º aniversario): aparte, con su propio progreso y distintivo
+const isMcdSet = (setId) => setById(setId)?.kind === "mcdonalds";
+const MCD_BADGE = `<span class="mcd-badge" aria-hidden="true">M</span>`;
 
 // Bloque de progreso: total entre todos + una tarjeta por coleccionista
 // jump: al pulsar en una persona se salta a esa colección / rareza (o se filtra en la vista actual si no hay jump)
@@ -561,8 +564,13 @@ function renderSummary() {
   // Con «Todas», arriba va solo la colección base y las promos tienen su propio bloque debajo
   const all = state.set === "all";
   // Los Mew RGB no cuentan para el porcentaje
-  const base = (all ? state.cards.filter((c) => !isPromoSet(c.set_id) && !isOtherSet(c.set_id)) : cardsInScope()).filter((c) => !isSpecial(c));
-  $("#group-label").textContent = all ? "Colección base · entre todos" : isPromoSet(state.set) ? "Promos · entre todos" : "Entre todos";
+  const base = (all ? state.cards.filter((c) => !isPromoSet(c.set_id) && !isOtherSet(c.set_id) && !isMcdSet(c.set_id)) : cardsInScope()).filter((c) => !isSpecial(c));
+  $("#group-label").textContent = all ? "Colección base · entre todos" : isPromoSet(state.set) ? "Promos · entre todos" : isMcdSet(state.set) ? "McDonald's · entre todos" : "Entre todos";
+  // Bloque de McDonald's en el carrusel de progresos (salvo si ya se está viendo esa pestaña)
+  const mcdSet = state.sets.find((s) => s.kind === "mcdonalds");
+  const mcdCards = mcdSet ? state.cards.filter((c) => c.set_id === mcdSet.id) : [];
+  $("#mcd-summary").hidden = !mcdCards.length || isMcdSet(state.set);
+  if (mcdCards.length && !isMcdSet(state.set)) summaryBlock(mcdCards, { count: "mcd-count", bar: "mcd-bar", sub: "mcd-sub", members: "mcd-members" }, { sort: true, jump: { set: mcdSet.id, rarity: "" } });
   summaryBlock(base, { count: "group-count", bar: "group-bar", sub: "group-sub", members: "members" }, { sort: true });
 
   const promoSets = state.sets.filter((s) => s.kind === "promo");
@@ -635,7 +643,7 @@ function renderSets() {
   const chip = (s) => ({ id: s.id, name: s.name, kind: s.kind, n: state.cards.filter((c) => c.set_id === s.id).length });
   const chips = [{ id: "all", name: "Todas", n: state.cards.length }].concat(state.sets.filter((s) => s.kind !== "other").map(chip));
   const setChip = (s) =>
-    `<button class="chip ${s.kind === "other" ? "other" : ""} ${state.set === s.id ? "on" : ""}" data-set="${esc(s.id)}" role="tab">${s.kind === "other" ? SLAB_ICON : ""}${esc(s.name)}<b>${s.n}</b></button>`;
+    `<button class="chip ${s.kind === "other" ? "other" : ""} ${s.kind === "mcdonalds" ? "mcd" : ""} ${state.set === s.id ? "on" : ""}" data-set="${esc(s.id)}" role="tab">${s.kind === "other" ? SLAB_ICON : ""}${s.kind === "mcdonalds" ? MCD_BADGE : ""}${esc(s.name)}<b>${s.n}</b></button>`;
   $("#sets").innerHTML = chips.map(setChip).join("") +
     // Atajos por tipo: filtran por rareza sin cambiar cómo se dividen las colecciones
     chipTypes()
@@ -672,7 +680,7 @@ function renderFilters() {
 
 function artHtml(c) {
   const ph = `<div class="ph" data-r="${esc(c.rarity)}"><span class="no"></span><span class="nm">${esc(c.name)}</span><span class="rr">${esc(c.rarity || "")}</span></div>`;
-  const missing = `<span class="upload" data-upload="${esc(c.id)}" role="button" tabindex="0">📷 Falta la imagen · Subir</span>`;
+  const missing = `<span class="upload" data-upload="${esc(c.id)}" role="button" tabindex="0">📷 Falta la imagen · Subir</span>` + (isMcdSet(c.set_id) ? `<span class="mcd-tag" title="Happy Meal McDonald's">${MCD_BADGE} McDonald's</span>` : "");
   if (c.image_status === "missing" || brokenImages.has(c.id)) return ph + missing;
   // Mientras carga (o si falla) se ve el placeholder de debajo
   return `${ph}${missing}<img src="${esc(imgUrl(c))}" alt="${esc(c.name)}" loading="lazy" data-id="${esc(c.id)}" onerror="p30ImgError(this)">`;

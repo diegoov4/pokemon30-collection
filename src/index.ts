@@ -225,10 +225,36 @@ const SESSION_DAYS = 60;
 const TCGDEX = "https://api.tcgdex.net/v2/es";
 const COLORS = ["#ef4444", "#3b82f6", "#22c55e", "#eab308", "#a855f7", "#f97316", "#14b8a6", "#ec4899", "#64748b", "#84cc16"];
 
+// ---------------------------------------------------------------- colecciones extra
+// Colección McDonald's 30.º Aniversario (Happy Meal 2026). Se crea sola si falta (INSERT … DO NOTHING),
+// una vez por instancia del Worker, para no depender de aplicar la migración a mano.
+const MCD30 = [{"number": "001", "name": "Decidueye", "holo": false}, {"number": "002", "name": "Chandelure", "holo": true}, {"number": "003", "name": "Palafin", "holo": true}, {"number": "004", "name": "Pikachu", "holo": true}, {"number": "005", "name": "Mimikyu", "holo": true}, {"number": "006", "name": "Lucario", "holo": true}, {"number": "007", "name": "Hawlucha", "holo": false}, {"number": "008", "name": "Tyranitar", "holo": true}, {"number": "009", "name": "Absol", "holo": false}, {"number": "010", "name": "Zoroark", "holo": false}, {"number": "011", "name": "Metagross", "holo": false}, {"number": "012", "name": "Jirachi", "holo": true}, {"number": "013", "name": "Eevee", "holo": false}, {"number": "014", "name": "Snorlax", "holo": false}, {"number": "015", "name": "Wooloo", "holo": false}];
+let extrasReady: Promise<void> | null = null;
+function ensureExtraSets(env: Env) {
+  extrasReady ||= (async () => {
+    const stmts = [
+      env.DB.prepare(
+        "INSERT INTO sets (id, name, kind, release_date, official, sort_order) VALUES ('mcd30', 'McDonald''s 30.º Aniversario', 'mcdonalds', '2026-11-06', 15, 4) ON CONFLICT(id) DO NOTHING",
+      ),
+      ...MCD30.map((c) =>
+        env.DB.prepare(
+          "INSERT INTO cards (id, set_id, number, sort_key, name, rarity, note, source) VALUES (?, 'mcd30', ?, ?, ?, ?, ?, 'seed') ON CONFLICT(id) DO NOTHING",
+        ).bind(`mcd30-${c.number}`, c.number, Number(c.number), c.name, c.holo ? "Holo" : "Común", `Happy Meal McDonald's 2026${c.holo ? " · holo confeti" : ""}`),
+      ),
+    ];
+    await env.DB.batch(stmts);
+  })().catch((e) => {
+    extrasReady = null; // se reintenta en la siguiente petición
+    console.error("ensureExtraSets", e);
+  });
+  return extrasReady;
+}
+
 export default {
   async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(req.url);
     try {
+      if (url.pathname.startsWith("/api/")) await ensureExtraSets(env);
       if (url.pathname.startsWith("/auth/")) return await handleAuth(req, env, url);
       if (url.pathname.startsWith("/img/")) return await serveImage(env, decodeURIComponent(url.pathname.slice(5)), ctx);
       if (url.pathname.startsWith("/api/")) return await handleApi(req, env, url, ctx);
@@ -241,6 +267,7 @@ export default {
   },
 
   async scheduled(event: ScheduledController, env: Env, ctx: ExecutionContext) {
+    await ensureExtraSets(env);
     if (event.cron.startsWith("17 6")) {
       ctx.waitUntil(syncFromTcgdex(env).then((r) => console.log("sync", JSON.stringify(r))));
     } else {
@@ -501,7 +528,7 @@ async function handleApi(req: Request, env: Env, url: URL, ctx: ExecutionContext
     const name = String(body.name || "").trim().slice(0, 80);
     if (!name) throw new HttpError(400, "Falta el nombre");
     const id = slugify(name);
-    const kind = ["expansion", "subset", "promo", "other"].includes(String(body.kind)) ? body.kind : "promo";
+    const kind = ["expansion", "subset", "promo", "other", "mcdonalds"].includes(String(body.kind)) ? body.kind : "promo";
     await env.DB.prepare(
       "INSERT INTO sets (id, name, kind, release_date, official, sort_order) VALUES (?, ?, ?, ?, ?, 200) ON CONFLICT(id) DO NOTHING",
     )
@@ -772,9 +799,11 @@ async function refreshFx(env: Env) {
 // empezando por las más caras, y se recorre el set entero en unos días; luego se vuelve a empezar.
 
 const PPT = "https://www.pokemonpricetracker.com/api/v2";
+// minPrice: las cartas más baratas casi nunca se venden gradeadas; en McDonald's se piden todas para traer sus imágenes
 const PPT_SETS = [
-  { name: "ME: 30th Celebration", ours: "cel30" },
-  { name: "ME: 30th Celebration Classic Collection", ours: "cel30c" },
+  { name: "ME: 30th Celebration", ours: "cel30", minPrice: true },
+  { name: "ME: 30th Celebration Classic Collection", ours: "cel30c", minPrice: true },
+  { name: "McDonald's Promos 2026", ours: "mcd30", minPrice: false },
 ];
 const PPT_BATCH = 8;
 // Las cartas por debajo de este precio (USD) casi nunca se venden gradeadas: no se gastan créditos en ellas
@@ -792,7 +821,7 @@ function setSetting(env: Env, key: string, value: string) {
 }
 
 type PptGrade = { count?: number; medianPrice?: number; averagePrice?: number; lastSaleDate?: string; smartMarketPrice?: { price?: number } };
-type PptCard = { name: string; cardNumber: string; ebay?: { salesByGrade?: Record<string, PptGrade> } };
+type PptCard = { name: string; cardNumber: string; imageCdnUrl?: string; ebay?: { salesByGrade?: Record<string, PptGrade> } };
 
 /** Número de la carta en nuestra base: "121/128" → "121", "1/128" → "001"; "R/RGB" se queda igual. */
 function pptMainNumber(n: string) {
@@ -810,7 +839,7 @@ async function refreshGraded(env: Env) {
   if (restUntil > Date.now() / 1000) return { skipped: "descanso tras vuelta completa" };
   const cursor = JSON.parse((await getSetting(env, "ppt_cursor")) || '{"set":0,"offset":0}') as { set: number; offset: number };
   const set = PPT_SETS[cursor.set % PPT_SETS.length];
-  const url = `${PPT}/cards?set=${encodeURIComponent(set.name)}&includeEbay=true&limit=${PPT_BATCH}&offset=${cursor.offset}&sortBy=price&sortOrder=desc&minPrice=${PPT_MIN_PRICE}`;
+  const url = `${PPT}/cards?set=${encodeURIComponent(set.name)}&includeEbay=true&limit=${PPT_BATCH}&offset=${cursor.offset}&sortBy=price&sortOrder=desc${set.minPrice ? `&minPrice=${PPT_MIN_PRICE}` : ""}`;
   const res = await fetch(url, { headers: { Authorization: `Bearer ${key}` } });
   const remaining = Number(res.headers.get("X-Ratelimit-Daily-Remaining"));
   const reset = Number(res.headers.get("X-Ratelimit-Daily-Reset")) || Math.floor(Date.now() / 1000) + 3600;
@@ -826,7 +855,7 @@ async function refreshGraded(env: Env) {
   // Cartas nuestras de ese set para emparejar
   const { results: ours } = await env.DB.prepare("SELECT id, number, name, note FROM cards WHERE set_id = ?").bind(set.ours).all<{ id: string; number: string; name: string; note: string | null }>();
   const findOurs = (c: PptCard) => {
-    if (set.ours === "cel30") return ours.find((o) => o.number === pptMainNumber(c.cardNumber));
+    if (set.ours !== "cel30c") return ours.find((o) => o.number === pptMainNumber(c.cardNumber));
     // Clásicas: número de la carta original + nombre del Pokémon
     const num = c.cardNumber.split("/")[0].replace(/^0+/, "");
     return ours.find((o) => {
@@ -847,6 +876,14 @@ async function refreshGraded(env: Env) {
       if (s && p) psa[g] = { p: Math.round(p * 100) / 100, n: s.count || 0, d: s.lastSaleDate ? s.lastSaleDate.slice(0, 10) : null };
     }
     stmts.push(env.DB.prepare("UPDATE cards SET psa = ?, psa_updated = unixepoch() WHERE id = ?").bind(JSON.stringify(psa), o.id));
+    // Cartas sin imagen de origen (p. ej. McDonald's): se usa la de TCGplayer y se vuelve a intentar descargar
+    if (c.imageCdnUrl) {
+      stmts.push(
+        env.DB.prepare(
+          "UPDATE cards SET image_alt = ?, image_status = CASE WHEN image_status = 'missing' THEN NULL ELSE image_status END WHERE id = ? AND image IS NULL AND image_alt IS NULL AND image_key IS NULL",
+        ).bind(c.imageCdnUrl, o.id),
+      );
+    }
   }
   // Siguiente tanda: misma colección más adelante, o la siguiente colección desde el principio
   const next = body.metadata?.hasMore && (body.data || []).length ? { set: cursor.set, offset: cursor.offset + PPT_BATCH } : { set: (cursor.set + 1) % PPT_SETS.length, offset: 0 };
