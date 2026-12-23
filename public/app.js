@@ -365,7 +365,12 @@ function langPrice(c, metric, lang) {
     const usd = metric === "cm_mid" ? c.tp_mid ?? c.tp_market : c.tp_market ?? c.tp_mid;
     if (usd != null) return { v: usd * state.usdEur, src: "tcgplayer", usd };
   }
-  if (c[metric] == null) return { v: null, src: null };
+  if (c[metric] == null) {
+    // Sin Cardmarket (p. ej. McDonald's): se usa TCGplayer convertido a euros como aproximado
+    const usd = metric === "cm_mid" ? c.tp_mid ?? c.tp_market : c.tp_market ?? c.tp_mid;
+    if (usd != null) return { v: usd * state.usdEur, src: "tcgplayer", usd };
+    return { v: null, src: null };
+  }
   return { v: c[metric], src: info.source === "cardmarket" ? "cardmarket" : "approx" };
 }
 
@@ -373,7 +378,7 @@ function langPrice(c, metric, lang) {
 // Sin usuario o sin copias: el de una copia en español.
 function cardPrice(c, metric, userId) {
   const n = userId ? qty(c.id, userId) : 0;
-  if (!n) return c[metric] ?? null;
+  if (!n) return langPrice(c, metric, "es").v;
   // Media de las copias que tienen precio (las que no tienen, no cuentan)
   let sum = 0;
   let priced = 0;

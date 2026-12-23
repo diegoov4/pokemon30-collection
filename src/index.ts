@@ -838,7 +838,7 @@ function setSetting(env: Env, key: string, value: string) {
 }
 
 type PptGrade = { count?: number; medianPrice?: number; averagePrice?: number; lastSaleDate?: string; smartMarketPrice?: { price?: number } };
-type PptCard = { name: string; cardNumber: string; imageCdnUrl?: string; ebay?: { salesByGrade?: Record<string, PptGrade> } };
+type PptCard = { name: string; cardNumber: string; imageCdnUrl?: string; prices?: { market?: number; mid?: number }; ebay?: { salesByGrade?: Record<string, PptGrade> } };
 
 /** Número de la carta en nuestra base: "121/128" → "121", "1/128" → "001"; "R/RGB" se queda igual. */
 function pptMainNumber(n: string) {
@@ -852,17 +852,22 @@ async function refreshGraded(env: Env) {
   if (!key) return { skipped: "sin clave" };
   const pauseUntil = Number(await getSetting(env, "ppt_pause_until")) || 0;
   if (pauseUntil > Date.now() / 1000) return { skipped: "límite diario" };
+  // Colección recién añadida (McDonald's) sin consultar nunca: se pide entera primero, sin esperar al turno ni al descanso
+  const fresh = await env.DB.prepare("SELECT count(*) AS n FROM cards WHERE set_id = 'mcd30' AND psa_updated IS NULL").first<{ n: number }>();
+  const priority = (fresh?.n ?? 0) > 0;
   const restUntil = Number(await getSetting(env, "ppt_rest_until")) || 0;
-  if (restUntil > Date.now() / 1000) return { skipped: "descanso tras vuelta completa" };
-  const cursor = JSON.parse((await getSetting(env, "ppt_cursor")) || '{"set":0,"offset":0}') as { set: number; offset: number };
+  if (!priority && restUntil > Date.now() / 1000) return { skipped: "descanso tras vuelta completa" };
+  const cursor = priority
+    ? { set: PPT_SETS.findIndex((x) => x.ours === "mcd30"), offset: 0 }
+    : (JSON.parse((await getSetting(env, "ppt_cursor")) || '{"set":0,"offset":0}') as { set: number; offset: number });
   const set = PPT_SETS[cursor.set % PPT_SETS.length];
-  const url = `${PPT}/cards?set=${encodeURIComponent(set.name)}&includeEbay=true&limit=${PPT_BATCH}&offset=${cursor.offset}&sortBy=price&sortOrder=desc${set.minPrice ? `&minPrice=${PPT_MIN_PRICE}` : ""}`;
+  const url = `${PPT}/cards?set=${encodeURIComponent(set.name)}&includeEbay=true&limit=${priority ? 15 : PPT_BATCH}&offset=${cursor.offset}&sortBy=price&sortOrder=desc${set.minPrice ? `&minPrice=${PPT_MIN_PRICE}` : ""}`;
   const res = await fetch(url, { headers: { Authorization: `Bearer ${key}` } });
   const remaining = Number(res.headers.get("X-Ratelimit-Daily-Remaining"));
   const reset = Number(res.headers.get("X-Ratelimit-Daily-Reset")) || Math.floor(Date.now() / 1000) + 3600;
   const stmts: D1PreparedStatement[] = [];
   // Si no queda para otra tanda, se espera al reinicio del contador diario
-  if (res.status === 429 || (Number.isFinite(remaining) && remaining < PPT_BATCH * 2 + 2)) stmts.push(setSetting(env, "ppt_pause_until", String(reset)));
+  if (res.status === 429 || (Number.isFinite(remaining) && remaining < (priority ? 15 : PPT_BATCH) * 2 + 2)) stmts.push(setSetting(env, "ppt_pause_until", String(reset)));
   if (!res.ok) {
     if (stmts.length) await env.DB.batch(stmts);
     return { error: res.status };
@@ -893,6 +898,12 @@ async function refreshGraded(env: Env) {
       if (s && p) psa[g] = { p: Math.round(p * 100) / 100, n: s.count || 0, d: s.lastSaleDate ? s.lastSaleDate.slice(0, 10) : null };
     }
     stmts.push(env.DB.prepare("UPDATE cards SET psa = ?, psa_updated = unixepoch() WHERE id = ?").bind(JSON.stringify(psa), o.id));
+    // McDonald's no está en TCGdex: su precio normal (TCGplayer, USD) sale de aquí
+    if (set.ours === "mcd30" && (c.prices?.market || c.prices?.mid)) {
+      stmts.push(
+        env.DB.prepare("UPDATE cards SET tp_market = ?, tp_mid = ?, tp_updated = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ?").bind(c.prices.market ?? null, c.prices.mid ?? null, o.id),
+      );
+    }
     // Cartas sin imagen de origen (p. ej. McDonald's): se usa la de TCGplayer y se vuelve a intentar descargar
     if (c.imageCdnUrl) {
       stmts.push(
@@ -904,6 +915,10 @@ async function refreshGraded(env: Env) {
   }
   // Siguiente tanda: misma colección más adelante, o la siguiente colección desde el principio
   const next = body.metadata?.hasMore && (body.data || []).length ? { set: cursor.set, offset: cursor.offset + PPT_BATCH } : { set: (cursor.set + 1) % PPT_SETS.length, offset: 0 };
+  if (priority) {
+    await env.DB.batch(stmts); // la tanda prioritaria no mueve el turno normal
+    return { set: set.name, priority: true, got: (body.data || []).length, matched, remaining };
+  }
   stmts.push(setSetting(env, "ppt_cursor", JSON.stringify(next)));
   // Vuelta completa (se pasa de la última colección a la primera): descanso antes de la siguiente
   if (next.set === 0 && next.offset === 0 && cursor.set === PPT_SETS.length - 1) {
