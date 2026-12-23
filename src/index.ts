@@ -240,8 +240,14 @@ function ensureExtraSets(env: Env) {
       ),
       ...MCD30.map((c) =>
         env.DB.prepare(
-          "INSERT INTO cards (id, set_id, number, sort_key, name, rarity, note, source) VALUES (?, 'mcd30', ?, ?, ?, ?, ?, 'seed') ON CONFLICT(id) DO NOTHING",
-        ).bind(`mcd30-${c.number}`, c.number, Number(c.number), c.name, c.holo ? "Holo" : "Común", `Happy Meal McDonald's 2026${c.holo ? " · holo confeti" : ""}`),
+          "INSERT INTO cards (id, set_id, number, sort_key, name, rarity, note, image_alt, source) VALUES (?, 'mcd30', ?, ?, ?, ?, ?, ?, 'seed') ON CONFLICT(id) DO NOTHING",
+        ).bind(`mcd30-${c.number}`, c.number, Number(c.number), c.name, c.holo ? "Holo" : "Común", `Happy Meal McDonald's 2026${c.holo ? " · holo confeti" : ""}`, `/mcd/carta-${c.number}.webp`),
+      ),
+      // Si la carta ya existía sin imagen, se le pone la propia (sin pisar una foto subida a mano)
+      ...MCD30.map((c) =>
+        env.DB.prepare(
+          "UPDATE cards SET image_alt = ?, image_status = NULL WHERE id = ? AND image_alt IS NULL AND image_key IS NULL",
+        ).bind(`/mcd/carta-${c.number}.webp`, `mcd30-${c.number}`),
       ),
       env.DB.prepare(
         "INSERT INTO sets (id, name, kind, release_date, official, sort_order) VALUES ('mcd30box', 'Cajitas McDonald''s', 'mcdonalds-toys', '2026-11-06', 15, 5) ON CONFLICT(id) DO NOTHING",
