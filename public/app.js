@@ -691,7 +691,7 @@ function renderFilters() {
 
 function artHtml(c) {
   const ph = `<div class="ph" data-r="${esc(c.rarity)}"><span class="no"></span><span class="nm">${esc(c.name)}</span><span class="rr">${esc(c.rarity || "")}</span></div>`;
-  const missing = `<span class="upload" data-upload="${esc(c.id)}" role="button" tabindex="0">📷 Falta la imagen · Subir</span>` + (isMcdSet(c.set_id) ? `<span class="mcd-tag" title="Happy Meal McDonald's">${MCD_BADGE} McDonald's</span>` : isMcdToys(c.set_id) ? `<span class="mcd-tag" title="Cajita del Happy Meal">${MCD_BADGE} Cajita</span>` : "");
+  const missing = `<span class="upload" data-upload="${esc(c.id)}" role="button" tabindex="0">📷 Falta la imagen · Subir</span>` + (isMcdSet(c.set_id) ? `<span class="mcd-tag" title="Happy Meal McDonald's">M</span>` : isMcdToys(c.set_id) ? `<span class="mcd-tag" title="Cajita del Happy Meal">M</span>` : "");
   if (c.image_status === "missing" || brokenImages.has(c.id)) return ph + missing;
   // Mientras carga (o si falla) se ve el placeholder de debajo
   return `${ph}${missing}<img src="${esc(imgUrl(c))}" alt="${esc(c.name)}" loading="lazy" data-id="${esc(c.id)}" onerror="p30ImgError(this)">`;

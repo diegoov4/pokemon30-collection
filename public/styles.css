@@ -877,12 +877,12 @@ td.price { white-space: nowrap; text-align: right; color: var(--muted); }
 .chip.mcd.on { background: linear-gradient(120deg, #da291c, #b81f14); border-color: #ffc72c; color: #fff; }
 .chip.mcd.on b { color: #ffc72c; }
 .chip.promo-gap + .chip.mcd { margin-left: 0; }
+/* «M» en la esquina inferior derecha de la carta (opuesta al número), donde no tapa la ilustración */
 .mcd-tag {
-  position: absolute; top: 34px; left: 8px; z-index: 2; display: inline-flex; align-items: center; gap: 2px;
-  padding: 2px 7px 2px 3px; border-radius: 6px; font-size: 11px; font-weight: 800; color: #ffc72c;
-  background: rgba(218, 41, 28, .92); box-shadow: 0 2px 6px rgba(0, 0, 0, .35);
+  position: absolute; right: 7px; bottom: 7px; z-index: 2; display: grid; place-items: center;
+  width: 24px; height: 24px; border-radius: 6px; background: #da291c; color: #ffc72c;
+  font: 900 17px/1 "Arial Black", "Outfit", sans-serif; box-shadow: 0 2px 6px rgba(0, 0, 0, .45);
 }
-.mcd-tag .mcd-badge { width: 15px; height: 15px; font-size: 11px; margin-right: 2px; background: #ffc72c; color: #da291c; }
 .mcd-summary .group-stat { background: linear-gradient(140deg, #4a0f0a, #1b1a2f 65%); border-color: #da291c; }
 .mcd-summary .group-stat .label { color: #ffc72c; }
 .mcd-summary .group-stat .bar i { background: linear-gradient(90deg, #da291c, #ffc72c); }
