@@ -528,7 +528,7 @@ const isOtherSet = (setId) => setById(setId)?.kind === "other";
 const isMcdSet = (setId) => setById(setId)?.kind === "mcdonalds";
 // Cajitas del Happy Meal (juguetes): otra colección aparte, sin álbum ni precios
 const isMcdToys = (setId) => setById(setId)?.kind === "mcdonalds-toys";
-const MCD_BADGE = `<span class="mcd-badge" aria-hidden="true">M</span>`;
+const MCD_BADGE = `<img class="mcd-badge" src="/mcd/logo.png" alt="" aria-hidden="true">`;
 
 // Bloque de progreso: total entre todos + una tarjeta por coleccionista
 // jump: al pulsar en una persona se salta a esa colección / rareza (o se filtra en la vista actual si no hay jump)
@@ -691,7 +691,7 @@ function renderFilters() {
 
 function artHtml(c) {
   const ph = `<div class="ph" data-r="${esc(c.rarity)}"><span class="no"></span><span class="nm">${esc(c.name)}</span><span class="rr">${esc(c.rarity || "")}</span></div>`;
-  const missing = `<span class="upload" data-upload="${esc(c.id)}" role="button" tabindex="0">📷 Falta la imagen · Subir</span>` + (isMcdSet(c.set_id) ? `<span class="mcd-tag" title="Happy Meal McDonald's">M</span>` : isMcdToys(c.set_id) ? `<span class="mcd-tag" title="Cajita del Happy Meal">M</span>` : "");
+  const missing = `<span class="upload" data-upload="${esc(c.id)}" role="button" tabindex="0">📷 Falta la imagen · Subir</span>` + (isMcdSet(c.set_id) ? `<img class="mcd-tag" src="/mcd/logo.png" alt="McDonald's" title="Happy Meal McDonald's">` : isMcdToys(c.set_id) ? `<img class="mcd-tag" src="/mcd/logo.png" alt="McDonald's" title="Cajita del Happy Meal">` : "");
   if (c.image_status === "missing" || brokenImages.has(c.id)) return ph + missing;
   // Mientras carga (o si falla) se ve el placeholder de debajo
   return `${ph}${missing}<img src="${esc(imgUrl(c))}" alt="${esc(c.name)}" loading="lazy" data-id="${esc(c.id)}" onerror="p30ImgError(this)">`;

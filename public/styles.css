@@ -869,19 +869,15 @@ td.price { white-space: nowrap; text-align: right; color: var(--muted); }
 }
 
 /* ------- McDonald's 30.º aniversario */
-.mcd-badge {
-  display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 5px; margin-right: 6px; vertical-align: -3px;
-  background: #da291c; color: #ffc72c; font-weight: 900; font-size: 13px; line-height: 1; font-family: "Arial Black", "Outfit", sans-serif;
-}
+.mcd-badge { display: inline-block; width: 18px; height: 18px; margin-right: 6px; vertical-align: -3px; border-radius: 50%; }
 .chip.mcd { border-color: #da291c; background: linear-gradient(120deg, rgba(218, 41, 28, .18), rgba(255, 199, 44, .08)); }
 .chip.mcd.on { background: linear-gradient(120deg, #da291c, #b81f14); border-color: #ffc72c; color: #fff; }
 .chip.mcd.on b { color: #ffc72c; }
 .chip.promo-gap + .chip.mcd { margin-left: 0; }
 /* «M» en la esquina inferior derecha de la carta (opuesta al número), donde no tapa la ilustración */
-.mcd-tag {
-  position: absolute; right: 7px; bottom: 7px; z-index: 2; display: grid; place-items: center;
-  width: 24px; height: 24px; border-radius: 6px; background: #da291c; color: #ffc72c;
-  font: 900 17px/1 "Arial Black", "Outfit", sans-serif; box-shadow: 0 2px 6px rgba(0, 0, 0, .45);
+.art .mcd-tag, .card:not(.mine) .art .mcd-tag {
+  position: absolute; inset: auto 7px 7px auto; z-index: 2; width: 26px; height: 26px; border-radius: 50%;
+  object-fit: contain; filter: none; box-shadow: 0 2px 6px rgba(0, 0, 0, .45); pointer-events: none;
 }
 .mcd-summary .group-stat { background: linear-gradient(140deg, #4a0f0a, #1b1a2f 65%); border-color: #da291c; }
 .mcd-summary .group-stat .label { color: #ffc72c; }
