@@ -521,6 +521,8 @@ const isPromoSet = (setId) => setById(setId)?.kind === "promo";
 const isOtherSet = (setId) => setById(setId)?.kind === "other";
 // Colección de McDonald's (Happy Meal 30.º aniversario): aparte, con su propio progreso y distintivo
 const isMcdSet = (setId) => setById(setId)?.kind === "mcdonalds";
+// Cajitas del Happy Meal (juguetes): otra colección aparte, sin álbum ni precios
+const isMcdToys = (setId) => setById(setId)?.kind === "mcdonalds-toys";
 const MCD_BADGE = `<span class="mcd-badge" aria-hidden="true">M</span>`;
 
 // Bloque de progreso: total entre todos + una tarjeta por coleccionista
@@ -564,13 +566,17 @@ function renderSummary() {
   // Con «Todas», arriba va solo la colección base y las promos tienen su propio bloque debajo
   const all = state.set === "all";
   // Los Mew RGB no cuentan para el porcentaje
-  const base = (all ? state.cards.filter((c) => !isPromoSet(c.set_id) && !isOtherSet(c.set_id) && !isMcdSet(c.set_id)) : cardsInScope()).filter((c) => !isSpecial(c));
-  $("#group-label").textContent = all ? "Colección base · entre todos" : isPromoSet(state.set) ? "Promos · entre todos" : isMcdSet(state.set) ? "McDonald's · entre todos" : "Entre todos";
+  const base = (all ? state.cards.filter((c) => !isPromoSet(c.set_id) && !isOtherSet(c.set_id) && !isMcdSet(c.set_id) && !isMcdToys(c.set_id)) : cardsInScope()).filter((c) => !isSpecial(c));
+  $("#group-label").textContent = all ? "Colección base · entre todos" : isPromoSet(state.set) ? "Promos · entre todos" : isMcdSet(state.set) ? "McDonald's · entre todos" : isMcdToys(state.set) ? "Cajitas · entre todos" : "Entre todos";
   // Bloque de McDonald's en el carrusel de progresos (salvo si ya se está viendo esa pestaña)
   const mcdSet = state.sets.find((s) => s.kind === "mcdonalds");
   const mcdCards = mcdSet ? state.cards.filter((c) => c.set_id === mcdSet.id) : [];
   $("#mcd-summary").hidden = !mcdCards.length || isMcdSet(state.set);
   if (mcdCards.length && !isMcdSet(state.set)) summaryBlock(mcdCards, { count: "mcd-count", bar: "mcd-bar", sub: "mcd-sub", members: "mcd-members" }, { sort: true, jump: { set: mcdSet.id, rarity: "" } });
+  const boxSet = state.sets.find((s) => s.kind === "mcdonalds-toys");
+  const boxes = boxSet ? state.cards.filter((c) => c.set_id === boxSet.id) : [];
+  $("#box-summary").hidden = !boxes.length || isMcdToys(state.set);
+  if (boxes.length && !isMcdToys(state.set)) summaryBlock(boxes, { count: "box-count", bar: "box-bar", sub: "box-sub", members: "box-members" }, { sort: true, jump: { set: boxSet.id, rarity: "" } });
   summaryBlock(base, { count: "group-count", bar: "group-bar", sub: "group-sub", members: "members" }, { sort: true });
 
   const promoSets = state.sets.filter((s) => s.kind === "promo");
@@ -643,7 +649,7 @@ function renderSets() {
   const chip = (s) => ({ id: s.id, name: s.name, kind: s.kind, n: state.cards.filter((c) => c.set_id === s.id).length });
   const chips = [{ id: "all", name: "Todas", n: state.cards.length }].concat(state.sets.filter((s) => s.kind !== "other").map(chip));
   const setChip = (s) =>
-    `<button class="chip ${s.kind === "other" ? "other" : ""} ${s.kind === "mcdonalds" ? "mcd" : ""} ${state.set === s.id ? "on" : ""}" data-set="${esc(s.id)}" role="tab">${s.kind === "other" ? SLAB_ICON : ""}${s.kind === "mcdonalds" ? MCD_BADGE : ""}${esc(s.name)}<b>${s.n}</b></button>`;
+    `<button class="chip ${s.kind === "other" ? "other" : ""} ${s.kind === "mcdonalds" || s.kind === "mcdonalds-toys" ? "mcd" : ""} ${state.set === s.id ? "on" : ""}" data-set="${esc(s.id)}" role="tab">${s.kind === "other" ? SLAB_ICON : ""}${s.kind === "mcdonalds" || s.kind === "mcdonalds-toys" ? MCD_BADGE : ""}${esc(s.name)}<b>${s.n}</b></button>`;
   $("#sets").innerHTML = chips.map(setChip).join("") +
     // Atajos por tipo: filtran por rareza sin cambiar cómo se dividen las colecciones
     chipTypes()
@@ -680,7 +686,7 @@ function renderFilters() {
 
 function artHtml(c) {
   const ph = `<div class="ph" data-r="${esc(c.rarity)}"><span class="no"></span><span class="nm">${esc(c.name)}</span><span class="rr">${esc(c.rarity || "")}</span></div>`;
-  const missing = `<span class="upload" data-upload="${esc(c.id)}" role="button" tabindex="0">📷 Falta la imagen · Subir</span>` + (isMcdSet(c.set_id) ? `<span class="mcd-tag" title="Happy Meal McDonald's">${MCD_BADGE} McDonald's</span>` : "");
+  const missing = `<span class="upload" data-upload="${esc(c.id)}" role="button" tabindex="0">📷 Falta la imagen · Subir</span>` + (isMcdSet(c.set_id) ? `<span class="mcd-tag" title="Happy Meal McDonald's">${MCD_BADGE} McDonald's</span>` : isMcdToys(c.set_id) ? `<span class="mcd-tag" title="Cajita del Happy Meal">${MCD_BADGE} Cajita</span>` : "");
   if (c.image_status === "missing" || brokenImages.has(c.id)) return ph + missing;
   // Mientras carga (o si falla) se ve el placeholder de debajo
   return `${ph}${missing}<img src="${esc(imgUrl(c))}" alt="${esc(c.name)}" loading="lazy" data-id="${esc(c.id)}" onerror="p30ImgError(this)">`;
@@ -931,7 +937,7 @@ function albumQty(cardId) {
 }
 
 function albumCards() {
-  return state.sets.filter((s) => album.set === "all" || s.id === album.set).flatMap((s) => state.cards.filter((c) => c.set_id === s.id));
+  return state.sets.filter((s) => s.kind !== "mcdonalds-toys" && (album.set === "all" || s.id === album.set)).flatMap((s) => state.cards.filter((c) => c.set_id === s.id));
 }
 
 // Portada, interior, una hoja de fundas por cada 9 cartas en orden, guarda y contraportada
@@ -939,6 +945,7 @@ function albumPages() {
   const pages = [{ kind: "cover" }, { kind: "inside" }];
   let number = 0;
   for (const set of state.sets) {
+    if (set.kind === "mcdonalds-toys") continue; // las cajitas no son cartas: fuera del álbum
     if (album.set !== "all" && set.id !== album.set) continue;
     const cards = state.cards.filter((c) => c.set_id === set.id);
     for (let i = 0; i < cards.length; i += ALBUM_POCKETS) pages.push({ kind: "pockets", set, cards: cards.slice(i, i + ALBUM_POCKETS), number: ++number });
@@ -1236,7 +1243,7 @@ function setupAlbum() {
       (state.me.is_admin ? "" : `<option value="${esc(state.me.id)}">Mi álbum</option>`) +
       `<option value="__group">Entre todos</option>` +
       collectors().filter((u) => u.id !== state.me.id).map((u) => `<option value="${esc(u.id)}">Álbum de ${esc(u.name)}</option>`).join("");
-    $("#album-set").innerHTML = `<option value="all">Todas las colecciones</option>` + state.sets.map((s) => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join("");
+    $("#album-set").innerHTML = `<option value="all">Todas las colecciones</option>` + state.sets.filter((s) => s.kind !== "mcdonalds-toys").map((s) => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join("");
     $("#album-owner").value = album.owner;
     $("#album-set").value = album.set;
     $("#dlg-album").showModal();

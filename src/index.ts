@@ -229,6 +229,8 @@ const COLORS = ["#ef4444", "#3b82f6", "#22c55e", "#eab308", "#a855f7", "#f97316"
 // Colección McDonald's 30.º Aniversario (Happy Meal 2026). Se crea sola si falta (INSERT … DO NOTHING),
 // una vez por instancia del Worker, para no depender de aplicar la migración a mano.
 const MCD30 = [{"number": "001", "name": "Decidueye", "holo": false}, {"number": "002", "name": "Chandelure", "holo": true}, {"number": "003", "name": "Palafin", "holo": true}, {"number": "004", "name": "Pikachu", "holo": true}, {"number": "005", "name": "Mimikyu", "holo": true}, {"number": "006", "name": "Lucario", "holo": true}, {"number": "007", "name": "Hawlucha", "holo": false}, {"number": "008", "name": "Tyranitar", "holo": true}, {"number": "009", "name": "Absol", "holo": false}, {"number": "010", "name": "Zoroark", "holo": false}, {"number": "011", "name": "Metagross", "holo": false}, {"number": "012", "name": "Jirachi", "holo": true}, {"number": "013", "name": "Eevee", "holo": false}, {"number": "014", "name": "Snorlax", "holo": false}, {"number": "015", "name": "Wooloo", "holo": false}];
+// Cajitas del Happy Meal (juguete): imagen propia en public/mcd/
+const MCD30_BOXES = ["Bulbasaur", "Charmander", "Squirtle", "Weedle", "Pikachu", "Eevee", "Umbreon", "Torchic", "Piplup", "Munchlax", "Minccino", "Espurr", "Rowlet", "Sobble", "Sprigatito"];
 let extrasReady: Promise<void> | null = null;
 function ensureExtraSets(env: Env) {
   extrasReady ||= (async () => {
@@ -241,6 +243,15 @@ function ensureExtraSets(env: Env) {
           "INSERT INTO cards (id, set_id, number, sort_key, name, rarity, note, source) VALUES (?, 'mcd30', ?, ?, ?, ?, ?, 'seed') ON CONFLICT(id) DO NOTHING",
         ).bind(`mcd30-${c.number}`, c.number, Number(c.number), c.name, c.holo ? "Holo" : "Común", `Happy Meal McDonald's 2026${c.holo ? " · holo confeti" : ""}`),
       ),
+      env.DB.prepare(
+        "INSERT INTO sets (id, name, kind, release_date, official, sort_order) VALUES ('mcd30box', 'Cajitas McDonald''s', 'mcdonalds-toys', '2026-11-06', 15, 5) ON CONFLICT(id) DO NOTHING",
+      ),
+      ...MCD30_BOXES.map((name, i) => {
+        const n = String(i + 1).padStart(3, "0");
+        return env.DB.prepare(
+          "INSERT INTO cards (id, set_id, number, sort_key, name, rarity, note, image_alt, source) VALUES (?, 'mcd30box', ?, ?, ?, 'Cajita', 'Juguete del Happy Meal McDonald''s 2026', ?, 'seed') ON CONFLICT(id) DO NOTHING",
+        ).bind(`mcd30box-${n}`, n, i + 1, name, `/mcd/caja-${String(i + 1).padStart(2, "0")}.webp`);
+      }),
     ];
     await env.DB.batch(stmts);
   })().catch((e) => {
@@ -528,7 +539,7 @@ async function handleApi(req: Request, env: Env, url: URL, ctx: ExecutionContext
     const name = String(body.name || "").trim().slice(0, 80);
     if (!name) throw new HttpError(400, "Falta el nombre");
     const id = slugify(name);
-    const kind = ["expansion", "subset", "promo", "other", "mcdonalds"].includes(String(body.kind)) ? body.kind : "promo";
+    const kind = ["expansion", "subset", "promo", "other", "mcdonalds", "mcdonalds-toys"].includes(String(body.kind)) ? body.kind : "promo";
     await env.DB.prepare(
       "INSERT INTO sets (id, name, kind, release_date, official, sort_order) VALUES (?, ?, ?, ?, ?, 200) ON CONFLICT(id) DO NOTHING",
     )
@@ -979,6 +990,16 @@ async function fetchImage(url: string): Promise<Img | null> {
   }
 }
 
+async function fetchAsset(env: Env, path: string): Promise<Img | null> {
+  try {
+    const res = await env.ASSETS.fetch(new Request(`https://assets.local${path}`));
+    if (!res.ok) return null;
+    return validImage(await res.arrayBuffer(), res.headers.get("content-type") ?? "");
+  } catch {
+    return null;
+  }
+}
+
 /** Orden de búsqueda: TCGdex en español → TCGdex en inglés → URL alternativa (Scrydex/manual). */
 function imageCandidates(card: { image: string | null; image_alt: string | null }): string[] {
   const out: string[] = [];
@@ -1006,7 +1027,8 @@ type CardImageRow = { id: string; image: string | null; image_alt: string | null
 /** Busca la imagen en las fuentes externas y guarda una copia propia en R2. */
 async function resolveImage(env: Env, card: CardImageRow): Promise<Img | null> {
   for (const url of imageCandidates(card)) {
-    const img = await fetchImage(url);
+    // Rutas propias («/mcd/caja-01.webp»): se leen de los archivos estáticos de la propia app
+    const img = url.startsWith("/") ? await fetchAsset(env, url) : await fetchImage(url);
     if (img) {
       await storeImage(env, card.id, img);
       return img;
